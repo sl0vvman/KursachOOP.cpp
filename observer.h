@@ -3,26 +3,20 @@
 
 class NoiseObserver
 {
-private:
-
 public:
-    virtual void MaxNoiseDetected(const Metering& met) const =0;
+    virtual void MaxNoiseDetected(const Metering& met) =0;
     virtual ~NoiseObserver();
 };
 
 class NoiseAlert: public NoiseObserver
 {
-private:
-
 public:
-    void MaxNoiseDetected(const Metering& met)const override;
+    void MaxNoiseDetected(const Metering& met) override;
 };
 
 class NoiseLogger: public NoiseObserver
 {
-private:
-
 public:
-    void MaxNoiseDetected(const Metering& met)const override;
+    void MaxNoiseDetected(const Metering& met) override;
 };
 

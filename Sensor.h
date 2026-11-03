@@ -1,5 +1,5 @@
 #pragma once
-#include <string>
+#include <iosfwd>
 #include <vector>
 #include "Metering.h"
 #include "observer.h"
@@ -16,15 +16,23 @@ private:
     sensorStatus status;
     timeOfDay time;
     std::vector<NoiseObserver*> observers;
+    std::vector<Metering> history;
+    std::vector<double> levels;
+    int exceedances = 0;
+    timeOfDay currentTimeOfDay() const;
 protected:
     virtual placeType place() const = 0;
-    Metering makeMetering(double db) const;
+    Metering makeMetering(double db);
 public:
-    virtual Metering takeMetering() const = 0;
+    virtual Metering takeMetering() = 0;
     Sensor(int id, sensorStatus status,timeOfDay timeOfDay);
     void attach(NoiseObserver* observ);
-    void Notify(const NoiseNorm& norm) const;
+    void detach(NoiseObserver* observ);
+    void Notify(const NoiseNorm& norm);
     bool isActive() const;
+    virtual void printInfo(std::ostream& out) const;
+    void printHistory(std::ostream& out) const;
+    void printStatistics(std::ostream& out) const;
     virtual ~Sensor();
 };
 
@@ -36,7 +44,8 @@ private:
 protected:
     placeType place() const override;
 public:
-    Metering takeMetering() const override;
+    Metering takeMetering() override;
+    void printInfo(std::ostream& out) const override;
     InSideSensor(int id, sensorStatus status,timeOfDay timeOfDay, roomTypeForSensor roomType);
 };
 
@@ -49,7 +58,8 @@ private:
 protected:
     placeType place() const override;
 public:
-    Metering takeMetering() const override;
+    Metering takeMetering() override;
+    void printInfo(std::ostream& out) const override;
     OutSideSensor(int id, sensorStatus status,timeOfDay timeOfDay,int windSpeed,bool isRaining);
 };
 
@@ -71,7 +81,8 @@ public:
     sensorMap& operator=(const sensorMap&) = delete;
     ~sensorMap();
     void addSensor(Sensor* addingSensor);  
-    void notifyAll(const NoiseNorm& norm) const;
+    void notifyAll(const NoiseNorm& norm);
+    void printAll(std::ostream& out) const;
 };
 
 

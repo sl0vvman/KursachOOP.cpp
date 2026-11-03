@@ -22,5 +22,5 @@ private:
 public:
     NoiseNorm();
     void setLimit(placeType place, timeOfDay time, double db);
-    bool isExceeded(const Metering& m, placeType place, timeOfDay time) const;
+    bool isExceeded(const Metering& m, placeType place, timeOfDay time, double& limit) const;
 };

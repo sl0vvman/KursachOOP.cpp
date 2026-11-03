@@ -1,6 +1,6 @@
 #include"NoiseNorms.h"
 
-NoiseNorm::NoiseNorm() //ğá ñàíïèí 115
+NoiseNorm::NoiseNorm() //ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ 115
 {
     setLimit(placeType::livingRoom,timeOfDay::day,40);
     setLimit(placeType::livingRoom,timeOfDay::night,30);
@@ -17,12 +17,14 @@ void NoiseNorm::setLimit(placeType place, timeOfDay time, double db)
     limits[{place, time}] = db;
 }
 
-bool NoiseNorm::isExceeded(const Metering& m, placeType place, timeOfDay time) const
+bool NoiseNorm::isExceeded(const Metering& m, placeType place, timeOfDay time, double& limit) const
 {
     auto it = limits.find({ place, time });
     if (it != limits.end())
     {
+        limit = it->second;
         return m.isNotNormslNoise(it->second);
     }
+    limit = 0;
     return false;
 }
