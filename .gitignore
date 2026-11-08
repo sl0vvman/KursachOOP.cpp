@@ -1,17 +1,57 @@
-*.user
-*.user.*
-.qtcreator/
+# Build output
+build/
 build*/
-CMakeLists.txt.user
+out/
+cmake-build-*/
+
+# CMake
 CMakeFiles/
 CMakeCache.txt
-CMakePresets.json
 cmake_install.cmake
+CMakePresets.json
+Makefile
+*.cmake
+!CMakeLists.txt
+
+# Qt Creator
+.qtcreator/
+*.user
+*.user.*
+CMakeLists.txt.user*
+
+# CLion / JetBrains
+.idea/
+*.iml
+
+# VS Code
+.vscode/
+
+# Visual Studio
 .vs/
 *.sln
 *.vcxproj
-*.filters
-*.proto
+*.vcxproj.filters
 *.suo
+*.user
+*.filters
+
+# Compiled / generated binaries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dll
+*.exe
+*.dSYM/
+*.ilk
+*.pdb
+*.out
+*.app
+
+# Misc OS/editor junk
 Thumbs.db
 .DS_Store
+*~
+*.autosave
