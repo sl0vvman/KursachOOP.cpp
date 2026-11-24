@@ -1,222 +1,245 @@
 #include "Sensor.h"
-#include <algorithm>
-#include <ctime>
-#include <ostream>
-#include <stdlib.h>
 
-Sensor::Sensor(int id, sensorStatus status,timeOfDay timeOfDay)
+#include "City.h"
+#include "NoiseModel.h"
+
+#include <algorithm>
+#include <ostream>
+
+Sensor::Sensor(int id,
+               const std::string& name,
+               sensorStatus status,
+               District* district,
+               SensorPlacement placement)
 {
     this->id = id;
+    this->name = name;
     this->status = status;
-    this->time = timeOfDay;
+    this->districtPtr = district;
+    this->placement = placement;
 }
+
 Sensor::~Sensor()
 {
-
 }
+
+int Sensor::getID() const
+{
+    return id;
+}
+
+const std::string& Sensor::getName() const
+{
+    return name;
+}
+
+sensorStatus Sensor::getStatus() const
+{
+    return status;
+}
+
+District* Sensor::getDistrict() const
+{
+    return districtPtr;
+}
+
+const SensorPlacement& Sensor::getPlacement() const
+{
+    return placement;
+}
+
 bool Sensor::isActive() const
 {
     return status == sensorStatus::Active;
 }
+
 void Sensor::attach(NoiseObserver* observ)
 {
     observers.push_back(observ);
 }
+
 void Sensor::detach(NoiseObserver* observ)
 {
     observers.erase(std::remove(observers.begin(), observers.end(), observ), observers.end());
 }
-void Sensor::Notify(const NoiseNorm& norm)
+
+void Sensor::notifyObservers(const Metering& met)
 {
-    if(!isActive())return;
-    Metering m = takeMetering();
-    double limit = 0;
-    if(norm.isExceeded(m, place(), currentTimeOfDay(), limit))
+    for (NoiseObserver* observ : observers)
     {
-        ++exceedances;
-        Metering alerted = m.withLimit(limit);
-        for(NoiseObserver* observ:observers)
-        {
-            observ->MaxNoiseDetected(alerted);
-        }
+        observ->MaxNoiseDetected(met);
     }
 }
-Metering Sensor::makeMetering(double db)
+
+void Sensor::fillMetering(Metering& m,
+                          const NoiseResult& result,
+                          const DateTime& time,
+                          const District& district,
+                          ZoneType zone,
+                          const std::string& pointName) const
 {
-    Metering m(id, db, std::time(nullptr));
-    history.push_back(m);
-    levels.push_back(db);
-    return m;
+    m.sensorID = id;
+    m.sensorName = name;
+    m.decibels = result.total;
+    m.meteringTime = time.raw();
+
+    m.districtID = district.id();
+    m.districtName = district.name();
+    m.zone = zone;
+    m.period = time.period();
+    m.pointName = pointName;
+
+    m.lmax = result.lmax;
+    m.baseDb = result.base;
+    m.trafficDb = result.traffic;
+    m.industryDb = result.industry;
+    m.constructionDb = result.construction;
+    m.naturalDb = result.natural;
+
+    m.limit = 0;
+    m.exceeded = false;
 }
-timeOfDay Sensor::currentTimeOfDay() const
-{
-    std::time_t now = std::time(nullptr);
-    std::tm* local = std::localtime(&now);
-    if(local == nullptr) return time;
-    int hour = local->tm_hour;
-    return (hour >= 7 && hour < 22) ? timeOfDay::day : timeOfDay::night;
-}
+
 void Sensor::printInfo(std::ostream& out) const
 {
-    out << "Sensor " << id << " [" << (status == sensorStatus::Active ? "active" : "inactive")
-        << "], period: " << (currentTimeOfDay() == timeOfDay::day ? "day" : "night") << "\n";
-}
-void Sensor::printHistory(std::ostream& out) const
-{
-    for(const Metering& m : history)
+    out << "Sensor " << id << " [" << toString(status) << "] "
+        << name << ", type: " << typeName();
+
+    if (districtPtr != nullptr)
     {
-        m.printTo(out);
+        out << ", district: " << districtPtr->name();
     }
-}
-void Sensor::printStatistics(std::ostream& out) const
-{
-    out << "Sensor " << id << ": measurements " << levels.size();
-    if(!levels.empty())
-    {
-        double sum = 0;
-        double maxLevel = levels[0];
-        for(double level : levels)
-        {
-            sum += level;
-            if(level > maxLevel) maxLevel = level;
-        }
-        out << ", average " << sum / levels.size() << " dB, max " << maxLevel << " dB";
-    }
-    out << ", exceedances " << exceedances << "\n";
-}
-void sensorMap::addSensor(Sensor* addingSensor)
-{
-    citySensors.push_back(addingSensor);
+
+    out << ", zone: " << toString(placement.localZone)
+        << ", distance to road: " << placement.distanceToRoad << " m\n";
 }
 
-InSideSensor::InSideSensor(int id, sensorStatus status,timeOfDay timeOfDay , roomTypeForSensor roomType) : Sensor(id,status,timeOfDay)
+OutSideSensor::OutSideSensor(int id,
+                             const std::string& name,
+                             sensorStatus status,
+                             District* district,
+                             SensorPlacement placement)
+    : Sensor(id, name, status, district, placement)
 {
-    this->roomType = roomType;
-}
-placeType InSideSensor::place() const
-{
-    switch (roomType)
-    {
-    case roomTypeForSensor::livingRoom:
-    {
-        return placeType::livingRoom;
-    }
-    case roomTypeForSensor::officeRoom:
-    {
-        return placeType::officeRoom;
-    }
-    case roomTypeForSensor::industrialRoom:
-    {
-        return placeType::industrialRoom;
-    }
-    default:
-    {
-        return placeType::none;
-    }
-    }
-}
-Metering InSideSensor::takeMetering()
-{
-    double db = rand() % 11 + 25;
-
-    if(roomType==roomTypeForSensor::industrialRoom)db+=15;
-    else if(roomType==roomTypeForSensor::livingRoom)db+=5;
-    else db+=10;
-    return makeMetering(db);
-}
-void InSideSensor::printInfo(std::ostream& out) const
-{
-    Sensor::printInfo(out);
-    out << "  room: ";
-    switch (roomType)
-    {
-    case roomTypeForSensor::livingRoom:
-    {
-        out << "living room";
-        break;
-    }
-    case roomTypeForSensor::officeRoom:
-    {
-        out << "office";
-        break;
-    }
-    case roomTypeForSensor::industrialRoom:
-    {
-        out << "industrial";
-        break;
-    }
-    }
-    out << "\n";
-}
-OutSideSensor::OutSideSensor(int id, sensorStatus status,timeOfDay timeOfDay, int windSpeed, bool isRaining) : Sensor(id, status,timeOfDay)
-{
-    this->isRaining = isRaining;
-    this->windSpeed = windSpeed;
 }
 
-placeType OutSideSensor::place() const 
+bool OutSideSensor::takeMetering(const DateTime& time,
+                                 const City& city,
+                                 NoiseModel& model,
+                                 Metering& out)
 {
-    return placeType::street;
+    (void)city;
+
+    if (!isActive() || getDistrict() == nullptr)
+    {
+        return false;
+    }
+
+    NoiseResult result = model.predict(*getDistrict(), getPlacement(), time);
+    fillMetering(out, result, time, *getDistrict(), getPlacement().localZone, "");
+    return true;
 }
 
-Metering OutSideSensor::takeMetering()
+std::string OutSideSensor::typeName() const
 {
-    double db = rand() % 11 + 35;
-    db += windSpeed * 0.3;
-
-    if(isRaining)db+=5;
-    return makeMetering(db);
+    return "outside";
 }
+
 void OutSideSensor::printInfo(std::ostream& out) const
 {
     Sensor::printInfo(out);
-    out << "  wind: " << windSpeed << " m/s, raining: " << (isRaining ? "yes" : "no") << "\n";
-}
-sensorMap::sensorMap()
-{
-
 }
 
-sensorMap::~sensorMap()
+MobileSensor::MobileSensor(int id,
+                           const std::string& name,
+                           sensorStatus status,
+                           District* district,
+                           SensorPlacement placement)
+    : Sensor(id, name, status, district, placement)
 {
-    for (Sensor* sensorPtr : citySensors)
-    {
-        delete sensorPtr;
-    }
-    citySensors.clear();
 }
 
-void sensorMap::notifyAll(const NoiseNorm& norm)
+void MobileSensor::addRoutePoint(const RoutePoint& point)
 {
-    for (Sensor* sensorPtr : citySensors)
-    {
-        sensorPtr->Notify(norm);
-    }
+    route.push_back(point);
 }
 
-void sensorMap::printAll(std::ostream& out) const
+void MobileSensor::setRoute(const std::vector<RoutePoint>& points)
 {
-    for (Sensor* sensorPtr : citySensors)
-    {
-        sensorPtr->printInfo(out);
-    }
+    route = points;
 }
 
-Sensor* SensorFactory::createSensor(sensorType type, int id, sensorStatus status, timeOfDay part,roomTypeForSensor room, int windSpeed, bool isRaining)
+const std::vector<RoutePoint>& MobileSensor::getRoute() const
 {
-    static bool seeded = false;
-    if(!seeded)
+    return route;
+}
+
+bool MobileSensor::takeMetering(const DateTime& time,
+                                const City& city,
+                                NoiseModel& model,
+                                Metering& out)
+{
+    if (!isActive() || route.empty())
     {
-        srand(static_cast<unsigned>(std::time(nullptr)));
-        seeded = true;
+        return false;
     }
-    if (type == sensorType::inside)
+
+    // Лаборатория работает по будням, с 9 до 17, раз в час по точке маршрута.
+    if (time.isWeekend() || time.hour() < 9 || time.hour() > 17)
     {
-        return new InSideSensor(id, status, part, room);
+        return false;
     }
+
+    const int index = time.hour() - 9;
+    if (index < 0 || index >= static_cast<int>(route.size()))
+    {
+        return false;
+    }
+
+    const RoutePoint& point = route[index];
+
+    const District* districtPtr = city.findDistrict(point.districtId);
+    if (districtPtr == nullptr)
+    {
+        return false;
+    }
+
+    SensorPlacement pointPlacement(point.localZone, point.distanceToRoad, 1.5);
+    NoiseResult result = model.predict(*districtPtr, pointPlacement, time);
+    fillMetering(out, result, time, *districtPtr, point.localZone, point.name);
+    return true;
+}
+
+std::string MobileSensor::typeName() const
+{
+    return "mobile";
+}
+
+void MobileSensor::printInfo(std::ostream& out) const
+{
+    Sensor::printInfo(out);
+    out << "  route points: " << route.size() << "\n";
+}
+
+Sensor* SensorFactory::createSensor(sensorType type,
+                                    int id,
+                                    const std::string& name,
+                                    sensorStatus status,
+                                    District* district,
+                                    ZoneType localZone,
+                                    double distanceToRoad)
+{
+    SensorPlacement placement(localZone, distanceToRoad, 2.0);
+
     if (type == sensorType::outside)
     {
-        return new OutSideSensor(id, status, part, windSpeed, isRaining);
+        return new OutSideSensor(id, name, status, district, placement);
     }
+
+    if (type == sensorType::mobile)
+    {
+        return new MobileSensor(id, name, status, district, placement);
+    }
+
     return nullptr;
 }

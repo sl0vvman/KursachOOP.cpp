@@ -1,31 +1,46 @@
 #include "observer.h"
-#include <ctime>
+
 #include <fstream>
 #include <iostream>
 
 NoiseObserver::~NoiseObserver()
 {
-
 }
+
+NoiseAlert::NoiseAlert()
+    : printed(0)
+{
+}
+
 void NoiseAlert::MaxNoiseDetected(const Metering& met)
 {
-    std::cout << "ALERT! ";
-    met.printExceedance(std::cout);
+    if (printed < 20)
+    {
+        std::cout << "ALERT! ";
+        met.printExceedance(std::cout);
+    }
+    else if (printed == 20)
+    {
+        std::cout << "Дальнейшие превышения выводятся только в лог.\n";
+    }
+
+    ++printed;
+}
+
+NoiseLogger::NoiseLogger(const std::string& path)
+    : path_(path)
+{
 }
 
 void NoiseLogger::MaxNoiseDetected(const Metering& met)
 {
-    std::ofstream log("noise.log", std::ios::app);
-    if(!log.is_open())return;
-
-    std::time_t now = std::time(nullptr);
-    std::tm* local = std::localtime(&now);
-    if(local != nullptr)
+    std::ofstream log(path_.c_str(), std::ios::app);
+    if (!log.is_open())
     {
-        char stamp[32];
-        std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", local);
-        log << "[" << stamp << "] ";
+        return;
     }
+
+    log << "[" << DateTime(met.meteringTime).toIso() << "] ";
     log << "Exceedance: ";
     met.printExceedance(log);
 }

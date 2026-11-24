@@ -1,88 +1,166 @@
 #pragma once
-#include <iosfwd>
-#include <vector>
+
 #include "Metering.h"
 #include "observer.h"
-#include "NoiseNorms.h"
 
-enum class sensorStatus{Active,Inactive};
-enum class sensorType { inside,outside };
-enum class roomTypeForSensor{livingRoom,officeRoom,industrialRoom};
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+class City;
+class District;
+class NoiseModel;
+struct NoiseResult;
+
+enum class sensorStatus
+{
+    Active,
+    Inactive
+};
+
+// Как в старом коде, но без inside: город — это улица и мобильные лаборатории.
+enum class sensorType
+{
+    outside,
+    mobile
+};
+
+inline std::string toString(sensorStatus status)
+{
+    return status == sensorStatus::Active ? "active" : "inactive";
+}
+
+inline sensorStatus sensorStatusFromString(const std::string& value)
+{
+    return toLowerCopy(value) == "inactive" ? sensorStatus::Inactive : sensorStatus::Active;
+}
+
+inline std::string toString(sensorType type)
+{
+    return type == sensorType::mobile ? "mobile" : "outside";
+}
+
+inline sensorType sensorTypeFromString(const std::string& value)
+{
+    return toLowerCopy(value) == "mobile" ? sensorType::mobile : sensorType::outside;
+}
+
+struct SensorPlacement
+{
+    ZoneType localZone;
+    double distanceToRoad;
+    double height;
+
+    SensorPlacement(ZoneType zone = ZoneType::Residential,
+                    double distance = 50.0,
+                    double sensorHeight = 2.0)
+        : localZone(zone)
+        , distanceToRoad(distance)
+        , height(sensorHeight)
+    {
+    }
+};
 
 class Sensor
 {
 private:
     int id;
+    std::string name;
     sensorStatus status;
-    timeOfDay time;
+    District* districtPtr;
+    SensorPlacement placement;
     std::vector<NoiseObserver*> observers;
-    std::vector<Metering> history;
-    std::vector<double> levels;
-    int exceedances = 0;
-    timeOfDay currentTimeOfDay() const;
+
 protected:
-    virtual placeType place() const = 0;
-    Metering makeMetering(double db);
+    void fillMetering(Metering& m,
+                      const NoiseResult& result,
+                      const DateTime& time,
+                      const District& district,
+                      ZoneType zone,
+                      const std::string& pointName) const;
+
 public:
-    virtual Metering takeMetering() = 0;
-    Sensor(int id, sensorStatus status,timeOfDay timeOfDay);
+    Sensor(int id,
+           const std::string& name,
+           sensorStatus status,
+           District* district,
+           SensorPlacement placement);
+    virtual ~Sensor();
+
+    Sensor(const Sensor&) = delete;
+    Sensor& operator=(const Sensor&) = delete;
+
+    int getID() const;
+    const std::string& getName() const;
+    sensorStatus getStatus() const;
+    District* getDistrict() const;
+    const SensorPlacement& getPlacement() const;
+    bool isActive() const;
+
+    virtual bool takeMetering(const DateTime& time,
+                              const City& city,
+                              NoiseModel& model,
+                              Metering& out) = 0;
+    virtual std::string typeName() const = 0;
+    virtual void printInfo(std::ostream& out) const;
+
     void attach(NoiseObserver* observ);
     void detach(NoiseObserver* observ);
-    void Notify(const NoiseNorm& norm);
-    bool isActive() const;
-    virtual void printInfo(std::ostream& out) const;
-    void printHistory(std::ostream& out) const;
-    void printStatistics(std::ostream& out) const;
-    virtual ~Sensor();
+    void notifyObservers(const Metering& met);
 };
 
-
-class InSideSensor : public Sensor
-{
-private:
-    roomTypeForSensor roomType;
-protected:
-    placeType place() const override;
-public:
-    Metering takeMetering() override;
-    void printInfo(std::ostream& out) const override;
-    InSideSensor(int id, sensorStatus status,timeOfDay timeOfDay, roomTypeForSensor roomType);
-};
-
-
+// Стационарный уличный пост.
 class OutSideSensor : public Sensor
 {
-private:
-    int windSpeed;
-    bool isRaining;
-protected:
-    placeType place() const override;
 public:
-    Metering takeMetering() override;
+    OutSideSensor(int id,
+                  const std::string& name,
+                  sensorStatus status,
+                  District* district,
+                  SensorPlacement placement);
+
+    bool takeMetering(const DateTime& time,
+                      const City& city,
+                      NoiseModel& model,
+                      Metering& out) override;
+    std::string typeName() const override;
     void printInfo(std::ostream& out) const override;
-    OutSideSensor(int id, sensorStatus status,timeOfDay timeOfDay,int windSpeed,bool isRaining);
 };
 
+// Мобильная лаборатория с маршрутом.
+class MobileSensor : public Sensor
+{
+private:
+    std::vector<RoutePoint> route;
 
+public:
+    MobileSensor(int id,
+                 const std::string& name,
+                 sensorStatus status,
+                 District* district,
+                 SensorPlacement placement);
+
+    void addRoutePoint(const RoutePoint& point);
+    void setRoute(const std::vector<RoutePoint>& points);
+    const std::vector<RoutePoint>& getRoute() const;
+
+    bool takeMetering(const DateTime& time,
+                      const City& city,
+                      NoiseModel& model,
+                      Metering& out) override;
+    std::string typeName() const override;
+    void printInfo(std::ostream& out) const override;
+};
+
+// Простая фабрика, как в старом коде.
 class SensorFactory
 {
 public:
-    static Sensor* createSensor(sensorType type, int id, sensorStatus status, timeOfDay part, roomTypeForSensor room = roomTypeForSensor::livingRoom,int windSpeed = 0, bool isRaining = false);
+    static Sensor* createSensor(sensorType type,
+                                int id,
+                                const std::string& name,
+                                sensorStatus status,
+                                District* district,
+                                ZoneType localZone,
+                                double distanceToRoad);
 };
-
-
-class sensorMap
-{
-private:
-    std::vector<Sensor*> citySensors;
-public:
-    sensorMap();
-    sensorMap(const sensorMap&) = delete;
-    sensorMap& operator=(const sensorMap&) = delete;
-    ~sensorMap();
-    void addSensor(Sensor* addingSensor);  
-    void notifyAll(const NoiseNorm& norm);
-    void printAll(std::ostream& out) const;
-};
-
-

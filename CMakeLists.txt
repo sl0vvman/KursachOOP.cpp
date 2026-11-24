@@ -4,15 +4,19 @@ project(KursovRabotaTheme9 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(KursovRabotaTheme9 main.cpp "Metering.h" "Metering.cpp" "Sensor.h" "Sensor.cpp"
-    observer.h
+add_executable(KursovRabotaTheme9
+    Metering.cpp
+    NoiseNorms.cpp
     observer.cpp
-    NoiseNorms.h
-    NoiseNorms.cpp)
-
-include(GNUInstallDirs)
-install(TARGETS KursovRabotaTheme9
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    Sensor.cpp
+    City.cpp
+    NoiseModel.cpp
+    Monitoring.cpp
+    main.cpp
 )
+
+target_compile_options(KursovRabotaTheme9 PRIVATE -Wall -Wextra -Wpedantic)
+
+install(TARGETS KursovRabotaTheme9 RUNTIME DESTINATION bin)
