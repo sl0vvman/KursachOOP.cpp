@@ -1,12 +1,14 @@
 #include "NoiseModel.h"
 
-#include "City.h"
-#include "Sensor.h"
+#include "City.h"    // District
+#include "Sensor.h"  // SensorPlacement
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 
+//анонимный неймспейс(вспомог. функции) чтобы не захломлять интерфейс класса 
 namespace
 {
 double trafficFactor(const DateTime& time)
@@ -35,12 +37,13 @@ double trafficFactor(const DateTime& time)
         factor = 0.5;
     }
 
+    //в выходные трафик меньше 
     if (time.isWeekend())
     {
         factor *= 0.6;
     }
 
-    // Небольшая сезонность: летом активность выше, зимой ниже.
+    // летом активность выше 
     switch (time.month())
     {
     case 12:
@@ -60,7 +63,7 @@ double trafficFactor(const DateTime& time)
 
     return factor;
 }
-} // namespace
+} 
 
 NoiseSource::~NoiseSource()
 {
@@ -70,12 +73,14 @@ double TrafficSource::contribution(const NoiseContext& ctx) const
 {
     const DistrictProfile& profile = ctx.district.profile();
     const double traffic = profile.trafficIntensity * trafficFactor(ctx.time);
+    //растоянние не меньше 5 
     const double distance = std::max(ctx.placement.distanceToRoad, 5.0);
-
+    //вычисление вклада трансорта, лог зависимость от количества машин(+1 защита от trafic(0)),+вклад груз. транспорта,+поправка на растоянние(20м базовая громкость, ближе громче, дальше тише) 
     const double value = 10.0 * std::log10(traffic / 100.0 + 1.0)
                        + 4.0 * profile.heavyShare
                        + 10.0 * std::log10(20.0 / distance);
 
+    //зашита от отриц. значений 
     return std::max(0.0, value);
 }
 
@@ -84,35 +89,20 @@ SourceKind TrafficSource::kind() const
     return SourceKind::Traffic;
 }
 
-std::string TrafficSource::name() const
-{
-    return "traffic";
-}
-
 double IndustrialSource::contribution(const NoiseContext& ctx) const
 {
-    if (ctx.time.isWeekend())
-    {
-        return 0.0;
-    }
-
     const int hour = ctx.time.hour();
-    if (hour < 8 || hour >= 18)
+    if (ctx.time.isWeekend() || hour < 8 || hour >= 18)
     {
         return 0.0;
     }
-
+    //прописанный в профиле уровешь шума производства 
     return ctx.district.profile().industryDb;
 }
 
 SourceKind IndustrialSource::kind() const
 {
     return SourceKind::Industry;
-}
-
-std::string IndustrialSource::name() const
-{
-    return "industry";
 }
 
 double ConstructionSource::contribution(const NoiseContext& ctx) const
@@ -127,18 +117,13 @@ double ConstructionSource::contribution(const NoiseContext& ctx) const
     {
         return 0.0;
     }
-
+    //прописанный в профиле уровешь строительного шума(техника, инструмент)
     return ctx.district.profile().constructionDb;
 }
 
 SourceKind ConstructionSource::kind() const
 {
     return SourceKind::Construction;
-}
-
-std::string ConstructionSource::name() const
-{
-    return "construction";
 }
 
 double NaturalSource::contribution(const NoiseContext& ctx) const
@@ -156,15 +141,10 @@ SourceKind NaturalSource::kind() const
     return SourceKind::Natural;
 }
 
-std::string NaturalSource::name() const
-{
-    return "natural";
-}
-
 NoiseModel::NoiseModel()
 {
-    // Фиксируем seed, чтобы прогоны и тесты были воспроизводимыми.
-    std::srand(42);
+    // текущие время в сиде для случайных реззультатов 
+    std::srand(std::time(nullptr));
 
     sources.push_back(new TrafficSource());
     sources.push_back(new IndustrialSource());
@@ -204,10 +184,9 @@ double NoiseModel::baseLevel(ZoneType zone, timeOfDay period) const
     return value;
 }
 
-NoiseResult NoiseModel::predict(const District& district,
-                                const SensorPlacement& placement,
-                                const DateTime& time)
+NoiseResult NoiseModel::predict(const District& district, const SensorPlacement& placement, const DateTime& time)
 {
+    //случайные значеня для погоды 
     const double windSpeed = (std::rand() % 80) / 10.0;
     const bool isRaining = (std::rand() % 100) < 15;
 
@@ -216,6 +195,7 @@ NoiseResult NoiseModel::predict(const District& district,
     NoiseResult result;
     result.base = baseLevel(placement.localZone, time.period());
 
+    //собираем вклад шума от каждого источника 
     for (NoiseSource* sourcePtr : sources)
     {
         const double value = sourcePtr->contribution(ctx);
@@ -228,12 +208,16 @@ NoiseResult NoiseModel::predict(const District& district,
         case SourceKind::Natural:      result.natural = value; break;
         }
     }
+    
+    //погрешность
+    const double noise = ((std::rand() % 4) - 2) + ((std::rand() % 100)/100.0);
 
-    const double noise = ((std::rand() / static_cast<double>(RAND_MAX)) - 0.5) * 4.0;
     result.total = result.base + result.traffic + result.industry
                  + result.construction + result.natural + noise;
 
+    //шум в реалистичных рамках
     result.total = std::max(20.0, std::min(110.0, result.total));
+    //максимальный пиковый шум(+ от 2 до 6)
     result.lmax = result.total + 2.0 + (std::rand() % 40) / 10.0;
 
     return result;

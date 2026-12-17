@@ -3,20 +3,20 @@
 #include "Metering.h"
 
 #include <map>
-#include <tuple>
+#include <tuple> //для кортежей
 
 struct Limits
 {
     ZoneType place;
     timeOfDay time;
 
-    bool operator<(const Limits& other) const
+    bool operator<(const Limits& other) const //для возможности сравнения типа лимитс (для отсортировоности в map)
     {
         return std::tie(place, time) < std::tie(other.place, other.time);
     }
 };
 
-// Нормативы по зонам и времени суток.
+// допустимые нормативы по зоне
 class NoiseNorm
 {
 private:
@@ -25,7 +25,7 @@ private:
 public:
     NoiseNorm();
 
-    void setLimit(ZoneType place, timeOfDay time, double db);
-    bool isExceeded(const Metering& m, ZoneType place, timeOfDay time, double& limit) const;
-    bool check(Metering& m) const;
+    void setLimit(ZoneType place, timeOfDay time, double db); //добавить сменить\норматив
+    bool isExceeded(const Metering& m, ZoneType place, timeOfDay time, double& limit) const; //поиск норматива\запись в лимит\вывод предупреждения при превышении
+    bool check(Metering& m) const; //поиск норматива\запись значнеий в metering 
 };

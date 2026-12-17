@@ -10,6 +10,7 @@ add_executable(KursovRabotaTheme9
     Metering.cpp
     NoiseNorms.cpp
     observer.cpp
+    ConsoleUI.cpp
     Sensor.cpp
     City.cpp
     NoiseModel.cpp

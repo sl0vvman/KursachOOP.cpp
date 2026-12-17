@@ -1,11 +1,11 @@
 #include "City.h"
+#include "ConsoleUI.h"
 #include "Monitoring.h"
 #include "NoiseModel.h"
 #include "NoiseNorms.h"
 #include "Sensor.h"
 #include "observer.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -14,116 +14,53 @@
 #include <map>
 #include <string>
 #include <sys/stat.h>
-#include <vector>
-
-struct MobilePointReport
-{
-    int sensorID = 0;
-    std::string sensorName;
-    std::string pointName;
-    std::string districtName;
-    std::string zone;
-    Summary summary;
-};
-
-// Собирает замеры только мобильных лабораторий и группирует их по точкам.
-std::vector<MobilePointReport> collectMobilePoints(const City& city,
-                                                   const std::vector<Metering>& data,
-                                                   int stepMinutes)
-{
-    std::vector<int> mobileIDs;
-    for (Sensor* sensor : city.allSensors())
-    {
-        if (sensor->typeName() == "mobile")
-        {
-            mobileIDs.push_back(sensor->getID());
-        }
-    }
-
-    std::map<std::string, std::vector<Metering>> groups;
-
-    for (const Metering& m : data)
-    {
-        if (std::find(mobileIDs.begin(), mobileIDs.end(), m.sensorID) == mobileIDs.end())
-        {
-            continue;
-        }
-
-        const std::string key = std::to_string(m.sensorID) + "|" + m.pointName;
-        groups[key].push_back(m);
-    }
-
-    std::vector<MobilePointReport> result;
-
-    for (auto& item : groups)
-    {
-        const Metering& first = item.second.front();
-
-        MobilePointReport row;
-        row.sensorID = first.sensorID;
-        row.sensorName = first.sensorName;
-        row.pointName = first.pointName;
-        row.districtName = first.districtName;
-        row.zone = toString(first.zone);
-        row.summary = Aggregator::summarize(item.second, stepMinutes);
-        result.push_back(row);
-    }
-
-    return result;
-}
 
 class ConsoleApp
 {
 public:
-    ConsoleApp(const std::string& dataDirPath, const std::string& outDirPath);
+    ConsoleApp(const std::string& dataDirPath, const std::string& outDirPath); //создание города, сервиса и наблюдателей
 
-    int run();
+    int run(); //главный цикл меню
 
 private:
-    void loadConfig();
-    void loadMeasurements();
-    void showCity() const;
-    void addStationary();
-    void addMobile();
-    void editRoute();
-    void editRouteFor(MobileSensor* mobile);
-    void runSimulation();
-    void reportMenu();
-    void saveConfig();
+    void loadConfig(); 
+    void loadMeasurements(); 
+    void showCity() const; 
+    void addStationary(); 
+    void runSimulation(); 
+    void reportMenu(); 
+    void saveConfig(); 
 
-    void printMenu() const;
-    void attachObservers(Sensor* sensor);
-    void attachAllObservers();
+    void printMenu() const; 
+    void attachObservers(Sensor* sensor); 
+    void attachAllObservers(); 
 
-    int nextSensorID() const;
-    void printSummary(const std::string& label, const Summary& summary) const;
-    void printMonthly() const;
-    void printYearly() const;
-    void printDaily() const;
-    void printHourly() const;
-    void printDistricts() const;
-    void compareMonths() const;
-    void printMobileReport() const;
-    void exportReports() const;
+    int nextSensorID() const; //уникальный индетификатор для сенсора 
+    void printSummaryHeader() const; 
+    void printSummary(const std::string& label, const Summary& summary) const; 
+    void printMonthly() const; 
+    void printYearly() const; 
+    void printDistricts() const; 
+    void compareMonths() const; 
 
-    std::string readLine(const std::string& prompt) const;
-    int readInt(const std::string& prompt, int defaultValue = 0) const;
-    double readDouble(const std::string& prompt, double defaultValue = 0.0) const;
-    bool parseDate(const std::string& value, int& year, int& month, int& day) const;
-    bool parseMonth(const std::string& value, int& year, int& month) const;
+    std::string readLine(const std::string& prompt) const; //ввод строки
+    int readInt(const std::string& prompt, int defaultValue = 0) const; //ввод числа
+    double readDouble(const std::string& prompt, double defaultValue = 0.0) const; //ввод дробного числа
+    bool parseDate(const std::string& value, int& year, int& month, int& day) const; //YYYY-MM-DD
+    bool parseMonth(const std::string& value, int& year, int& month) const; //YYYY-MM
 
-    std::string dataDir;
-    std::string outDir;
+    std::string dataDir; //каталог с csv
+    std::string outDir; //каталог результатов
 
-    City city;
-    NoiseNorm norms;
-    NoiseModel model;
-    MeteringRepository repository;
-    MonitoringService service;
-    NoiseAlert alert;
-    NoiseLogger logger;
+    City city; //районы и посты
+    NoiseNorm norms; //нормативы
+    NoiseModel model; //расчёт шума
+    MeteringRepository repository; //все замеры
+    MonitoringService service; //симуляция
+    NoiseAlert alert; //наблюдатель: предупреждения
+    NoiseLogger logger; //наблюдатель: лог в файл
 
-    int lastStepMinutes;
+    int lastStepMinutes; //шаг последней симуляции для отчётов
 };
 
 ConsoleApp::ConsoleApp(const std::string& dataDirPath, const std::string& outDirPath)
@@ -133,14 +70,16 @@ ConsoleApp::ConsoleApp(const std::string& dataDirPath, const std::string& outDir
     , service(city, norms, model, repository)
     , logger(outDirPath + "/exceedances.log")
 {
-    lastStepMinutes = 10;
-    mkdir(outDir.c_str(), 0755);
+    lastStepMinutes = 10; 
+    mkdir(outDir.c_str(), 0755); 
 }
 
 int ConsoleApp::run()
 {
-    std::cout << "=== Мониторинг шума в городе: Минск ===\n";
+    ConsoleUI::clear();
+    ConsoleUI::header("г. Минск");
 
+    //загрузка данных и подключение наблюдателей
     loadConfig();
     loadMeasurements();
     attachAllObservers();
@@ -148,7 +87,7 @@ int ConsoleApp::run()
     bool running = true;
     while (running)
     {
-        printMenu();
+        printMenu(); //главное меню
         const int choice = readInt("Выбор: ", -1);
 
         switch (choice)
@@ -160,21 +99,15 @@ int ConsoleApp::run()
             addStationary();
             break;
         case 3:
-            addMobile();
-            break;
-        case 4:
-            editRoute();
-            break;
-        case 5:
             runSimulation();
             break;
-        case 6:
+        case 4:
             reportMenu();
             break;
-        case 7:
+        case 5:
             saveConfig();
             break;
-        case 8:
+        case 6:
             loadConfig();
             attachAllObservers();
             break;
@@ -182,16 +115,26 @@ int ConsoleApp::run()
             running = false;
             break;
         default:
-            std::cout << "Нет такого пункта.\n";
+            ConsoleUI::error("Нет такого пункта.");
             break;
+        }
+
+        if (running) //после действия — пауза и чистое меню
+        {
+            ConsoleUI::pause();
+            ConsoleUI::clear();
+            ConsoleUI::header("г. Минск");
         }
     }
 
+    ConsoleUI::clear();
+    ConsoleUI::header("До встречи");
     return 0;
 }
 
 void ConsoleApp::loadConfig()
 {
+    //если запуск из build, данные лежат на уровень выше
     std::ifstream probe((dataDir + "/districts.csv").c_str());
     if (!probe.good())
     {
@@ -206,47 +149,49 @@ void ConsoleApp::loadConfig()
     }
 
     CityConfigLoader loader;
-    if (!loader.load(dataDir, city))
+    if (!loader.load(dataDir, city)) //читает районы и посты
     {
-        std::cout << "Не удалось загрузить конфигурацию из " << dataDir << "\n";
+        ConsoleUI::error("Не удалось загрузить конфигурацию из " + dataDir);
         return;
     }
 
-    std::cout << "Загружено районов: " << city.districts().size()
-              << ", сенсоров: " << city.allSensors().size() << "\n";
+    ConsoleUI::success("Загружено районов: " + std::to_string(city.districts().size())
+                       + ", сенсоров: " + std::to_string(city.allSensors().size()));
 }
 
-void ConsoleApp::loadMeasurements()
+void ConsoleApp::loadMeasurements() //загрузка сохранённых замеров
 {
+    //если файла нет 
     if (repository.loadFromCsv(outDir + "/measurements.csv"))
     {
-        std::cout << "Загружено замеров из CSV: " << repository.size() << "\n";
+        ConsoleUI::success("Загружено замеров из CSV: " + std::to_string(repository.size()));
     }
 }
 
-void ConsoleApp::saveConfig()
+void ConsoleApp::saveConfig() //сохранение районов и постов
 {
     CityConfigLoader loader;
     loader.save(city, dataDir);
-    std::cout << "Конфигурация сохранена в " << dataDir << "\n";
+    ConsoleUI::success("Конфигурация сохранена в " + dataDir);
 }
 
-void ConsoleApp::printMenu() const
+void ConsoleApp::printMenu() const //главное меню
 {
-    std::cout << "\n--- Меню ---\n"
-              << "1. Показать город и посты\n"
-              << "2. Добавить стационарный пост\n"
-              << "3. Добавить мобильную лабораторию\n"
-              << "4. Задать маршрут мобильной лаборатории\n"
-              << "5. Запустить симуляцию\n"
-              << "6. Отчёты\n"
-              << "7. Сохранить конфигурацию\n"
-              << "8. Загрузить конфигурацию\n"
-              << "0. Выход\n";
+    ConsoleUI::section("Главное меню");
+    ConsoleUI::menu({
+        "Показать город и посты",
+        "Добавить стационарный пост",
+        "Запустить симуляцию",
+        "Отчёты",
+        "Сохранить конфигурацию",
+        "Загрузить конфигурацию"
+    }, "Выход");
 }
 
-void ConsoleApp::showCity() const
+void ConsoleApp::showCity() const //районы и их посты
 {
+    ConsoleUI::section("Город и посты");
+
     for (const District* district : city.districts())
     {
         std::cout << "\n[" << district->id() << "] " << district->name()
@@ -259,7 +204,7 @@ void ConsoleApp::showCity() const
     }
 }
 
-void ConsoleApp::attachObservers(Sensor* sensor)
+void ConsoleApp::attachObservers(Sensor* sensor) //подключение наблюдателей к посту
 {
     if (sensor == nullptr)
     {
@@ -270,7 +215,7 @@ void ConsoleApp::attachObservers(Sensor* sensor)
     sensor->attach(&logger);
 }
 
-void ConsoleApp::attachAllObservers()
+void ConsoleApp::attachAllObservers() //ко всем постам
 {
     for (Sensor* sensor : city.allSensors())
     {
@@ -278,7 +223,7 @@ void ConsoleApp::attachAllObservers()
     }
 }
 
-int ConsoleApp::nextSensorID() const
+int ConsoleApp::nextSensorID() const //максимальный id + 1
 {
     int maximum = 0;
 
@@ -293,141 +238,40 @@ int ConsoleApp::nextSensorID() const
     return maximum + 1;
 }
 
-void ConsoleApp::addStationary()
+void ConsoleApp::addStationary() //добавление нового поста
 {
+    ConsoleUI::section("Новый стационарный пост");
+
+    //проверяем район
     const int districtID = readInt("ID района: ", 0);
     District* district = city.findDistrict(districtID);
     if (district == nullptr)
     {
-        std::cout << "Район не найден.\n";
+        ConsoleUI::error("Район не найден.");
         return;
     }
 
     std::string name = readLine("Название поста: ");
-    if (name.empty())
+    if (name.empty()) //если имя пустое — генерируем
     {
         name = "Пост " + std::to_string(nextSensorID());
     }
 
     const std::string zoneText = readLine("Зона (Enter — зона района): ");
-    const ZoneType zone = zoneText.empty() ? district->zone() : zoneFromString(zoneText);
+    const ZoneType zone = zoneText.empty() ? district->zone() : zoneFromString(zoneText); //по умолчанию — зона района
     const double distance = readDouble("Расстояние до дороги, м: ", 50.0);
 
-    Sensor* sensor = SensorFactory::createSensor(sensorType::outside,
-                                                 nextSensorID(),
-                                                 name,
-                                                 sensorStatus::Active,
-                                                 district,
-                                                 zone,
-                                                 distance);
-    if (sensor == nullptr)
-    {
-        std::cout << "Не удалось создать пост.\n";
-        return;
-    }
-
-    district->addSensor(sensor);
+    Sensor* sensor = new Sensor(nextSensorID(), name, district, SensorPlacement(zone, distance));
+    district->addSensor(sensor); //владение постом переходит району
     attachObservers(sensor);
-    std::cout << "Пост добавлен: " << name << "\n";
+    ConsoleUI::success("Пост добавлен: " + name);
 }
 
-void ConsoleApp::addMobile()
+void ConsoleApp::runSimulation() //прогон симуляции
 {
-    const int districtID = readInt("ID района (база лаборатории): ", 0);
-    District* district = city.findDistrict(districtID);
-    if (district == nullptr)
-    {
-        std::cout << "Район не найден.\n";
-        return;
-    }
+    ConsoleUI::section("Симуляция");
 
-    std::string name = readLine("Название лаборатории: ");
-    if (name.empty())
-    {
-        name = "Мобильная лаборатория " + std::to_string(nextSensorID());
-    }
-
-    const double distance = readDouble("Расстояние до дороги по умолчанию, м: ", 30.0);
-
-    Sensor* sensor = SensorFactory::createSensor(sensorType::mobile,
-                                                 nextSensorID(),
-                                                 name,
-                                                 sensorStatus::Active,
-                                                 district,
-                                                 ZoneType::Residential,
-                                                 distance);
-    if (sensor == nullptr)
-    {
-        std::cout << "Не удалось создать лабораторию.\n";
-        return;
-    }
-
-    district->addSensor(sensor);
-    attachObservers(sensor);
-    std::cout << "Лаборатория добавлена: " << name << "\n";
-
-    const int answer = readInt("Задать маршрут сейчас? (1 — да, 0 — нет): ", 1);
-    if (answer == 1)
-    {
-        MobileSensor* mobile = dynamic_cast<MobileSensor*>(sensor);
-        if (mobile != nullptr)
-        {
-            editRouteFor(mobile);
-        }
-    }
-}
-
-void ConsoleApp::editRoute()
-{
-    const int sensorID = readInt("ID мобильной лаборатории: ", 0);
-    Sensor* sensor = city.findSensor(sensorID);
-    MobileSensor* mobile = dynamic_cast<MobileSensor*>(sensor);
-    if (mobile == nullptr)
-    {
-        std::cout << "Мобильная лаборатория не найдена.\n";
-        return;
-    }
-
-    editRouteFor(mobile);
-}
-
-void ConsoleApp::editRouteFor(MobileSensor* mobile)
-{
-    const int count = readInt("Сколько точек в маршруте? ", 0);
-    if (count <= 0)
-    {
-        std::cout << "Маршрут не изменён.\n";
-        return;
-    }
-
-    std::vector<RoutePoint> points;
-
-    for (int i = 0; i < count; ++i)
-    {
-        std::cout << "\nТочка " << (i + 1) << "\n";
-
-        RoutePoint point;
-        point.id = i + 1;
-        point.name = readLine("Название точки: ");
-
-        point.districtId = readInt("ID района: ", 0);
-        if (city.findDistrict(point.districtId) == nullptr)
-        {
-            std::cout << "Район не найден, точка пропущена.\n";
-            continue;
-        }
-
-        point.localZone = zoneFromString(readLine("Зона: "));
-        point.distanceToRoad = readDouble("Расстояние до дороги, м: ", 50.0);
-        points.push_back(point);
-    }
-
-    mobile->setRoute(points);
-    std::cout << "Маршрут сохранён. Точек: " << points.size() << "\n";
-}
-
-void ConsoleApp::runSimulation()
-{
+    //даты в формате YYYY-MM-DD
     const std::string fromText = readLine("Начало (YYYY-MM-DD): ");
     const std::string toText = readLine("Конец (YYYY-MM-DD): ");
 
@@ -438,34 +282,34 @@ void ConsoleApp::runSimulation()
     int toMonth = 0;
     int toDay = 0;
 
-    if (!parseDate(fromText, fromYear, fromMonth, fromDay)
-        || !parseDate(toText, toYear, toMonth, toDay))
+    if (!parseDate(fromText, fromYear, fromMonth, fromDay) || !parseDate(toText, toYear, toMonth, toDay))
     {
-        std::cout << "Неверный формат даты.\n";
+        ConsoleUI::error("Неверный формат даты.");
         return;
     }
 
-    const int step = readInt("Шаг в минутах (например, 10): ", 10);
+    const int step = readInt("Шаг в минутах (например, 10): ", 10); //шаг симуляции
     if (step <= 0)
     {
-        std::cout << "Шаг должен быть больше нуля.\n";
+        ConsoleUI::error("Шаг должен быть больше нуля.");
         return;
     }
 
-    const int clearAnswer = readInt("Очистить старые замеры? (1 — да, 0 — добавить): ", 1);
+    const int clearAnswer = readInt("Очистить старые замеры? (1 — да, 0 — добавить): ", 1); //по умолчанию очищаем
     if (clearAnswer == 1)
     {
         repository.clear();
     }
 
+    //конец не включается: для полного месяца нужен первый день следующего
     const DateTime from = DateTime::from(fromYear, fromMonth, fromDay, 0, 0);
     const DateTime to = DateTime::from(toYear, toMonth, toDay, 0, 0);
 
     std::cout << "Симуляция...\n";
     service.simulate(from, to, step);
 
-    lastStepMinutes = step;
-    repository.saveToCsv(outDir + "/measurements.csv");
+    lastStepMinutes = step; //шаг нужен отчётам для exceedHours
+    repository.saveToCsv(outDir + "/measurements.csv"); //сохраняем весь репозиторий
 
     int exceedances = 0;
     for (const Metering& m : repository.all())
@@ -476,34 +320,43 @@ void ConsoleApp::runSimulation()
         }
     }
 
-    std::cout << "Готово. Замеров: " << repository.size()
-              << ", превышений: " << exceedances << "\n";
-    std::cout << "Данные сохранены в " << outDir << "/measurements.csv\n";
+    ConsoleUI::success("Готово. Замеров: " + std::to_string(repository.size())
+                       + ", превышений: " + std::to_string(exceedances));
+    std::cout << "  Данные сохранены в " << outDir << "/measurements.csv\n";
 }
 
-void ConsoleApp::reportMenu()
+void ConsoleApp::reportMenu() //меню отчётов
 {
-    if (repository.size() == 0)
+    ConsoleUI::clear();
+    ConsoleUI::header("Отчёты");
+
+    if (repository.size() == 0) //без замеров отчёты не строятся
     {
-        std::cout << "Нет замеров. Сначала запустите симуляцию.\n";
+        ConsoleUI::warning("Нет замеров. Сначала запустите симуляцию.");
         return;
     }
 
     bool running = true;
     while (running)
     {
-        std::cout << "\n--- Отчёты ---\n"
-                  << "1. По месяцам\n"
-                  << "2. По годам\n"
-                  << "3. По дням месяца\n"
-                  << "4. По часам месяца\n"
-                  << "5. По районам месяца\n"
-                  << "6. Сравнить два месяца\n"
-                  << "7. Экспорт CSV\n"
-                  << "8. Мобильная лаборатория по точкам\n"
-                  << "0. Назад\n";
+        ConsoleUI::section("Выберите отчёт");
+        ConsoleUI::menu({
+            "По месяцам",
+            "По годам",
+            "По районам месяца",
+            "Сравнить два месяца"
+        });
 
         const int choice = readInt("Выбор: ", -1);
+
+        if (choice == 0)
+        {
+            running = false;
+            break;
+        }
+
+        ConsoleUI::clear();
+        ConsoleUI::header("Отчёты");
 
         switch (choice)
         {
@@ -514,116 +367,80 @@ void ConsoleApp::reportMenu()
             printYearly();
             break;
         case 3:
-            printDaily();
-            break;
-        case 4:
-            printHourly();
-            break;
-        case 5:
             printDistricts();
             break;
-        case 6:
+        case 4:
             compareMonths();
             break;
-        case 7:
-            exportReports();
-            break;
-        case 8:
-            printMobileReport();
-            break;
-        case 0:
-            running = false;
-            break;
         default:
-            std::cout << "Нет такого пункта.\n";
+            ConsoleUI::error("Нет такого пункта.");
             break;
         }
+
+        ConsoleUI::pause();
+        ConsoleUI::clear();
+        ConsoleUI::header("Отчёты");
     }
 }
 
-void ConsoleApp::printSummary(const std::string& label, const Summary& summary) const
+void ConsoleApp::printSummaryHeader() const //шапка таблицы
 {
-    std::cout << std::left << std::setw(12) << label
-              << " замеров: " << std::setw(7) << summary.count
-              << " среднее: " << std::fixed << std::setprecision(1) << std::setw(6) << summary.avg
-              << " мин: " << std::setw(6) << summary.min
-              << " макс: " << std::setw(6) << summary.max
-              << " превышений: " << std::setw(6) << summary.exceedCount
-              << " часов: " << std::setprecision(1) << summary.exceedHours
+    //ширины колонок в сумме 68
+    std::cout << ConsoleUI::indent(68)
+              << ConsoleUI::padRight("Период", 14)
+              << ConsoleUI::padLeft("Замеров", 9)
+              << ConsoleUI::padLeft("Среднее", 10)
+              << ConsoleUI::padLeft("Мин.", 8)
+              << ConsoleUI::padLeft("Макс.", 8)
+              << ConsoleUI::padLeft("Превыш.", 11)
+              << ConsoleUI::padLeft("Часов", 8) << "\n";
+    std::cout << ConsoleUI::indent(68) << std::string(68, '-') << "\n";
+}
+
+void ConsoleApp::printSummary(const std::string& label, const Summary& summary) const //строка таблицы
+{
+    //числа с одним знаком после запятой
+    std::cout << ConsoleUI::indent(68)
+              << ConsoleUI::padRight(label, 14)
+              << std::fixed << std::setprecision(1)
+              << std::right << std::setw(9) << summary.count
+              << std::setw(10) << summary.avg
+              << std::setw(8) << summary.min
+              << std::setw(8) << summary.max
+              << std::setw(11) << summary.exceedCount
+              << std::setw(8) << summary.exceedHours
               << "\n";
 }
 
-void ConsoleApp::printMonthly() const
+void ConsoleApp::printMonthly() const //отчёт по месяцам
 {
-    const std::map<YearMonth, Summary> months = Aggregator::byMonth(repository.all(), lastStepMinutes);
+    const std::map<YearMonth, Summary> months = Aggregator::byMonth(repository.all(), lastStepMinutes); //ключи уже отсортированы
 
-    std::cout << "\nОтчёт по месяцам:\n";
+    ConsoleUI::section("Отчёт по месяцам");
+    printSummaryHeader();
     for (const auto& item : months)
     {
         printSummary(item.first.toString(), item.second);
     }
 }
 
-void ConsoleApp::printYearly() const
+void ConsoleApp::printYearly() const //отчёт по годам
 {
     const std::map<int, Summary> years = Aggregator::byYear(repository.all(), lastStepMinutes);
 
-    std::cout << "\nОтчёт по годам:\n";
+    ConsoleUI::section("Отчёт по годам");
+    printSummaryHeader();
     for (const auto& item : years)
     {
         printSummary(std::to_string(item.first), item.second);
     }
 }
 
-void ConsoleApp::printDaily() const
+void ConsoleApp::printDistricts() const //отчёт по районам за месяц
 {
     int year = 0;
     int month = 0;
-    if (!parseMonth(readLine("Месяц (YYYY-MM): "), year, month))
-    {
-        std::cout << "Неверный формат месяца.\n";
-        return;
-    }
-
-    const std::map<int, Summary> days = Aggregator::byDayOfMonth(repository.all(), year, month, lastStepMinutes);
-
-    std::cout << "\nОтчёт по дням " << year << "-" << month << ":\n";
-    for (const auto& item : days)
-    {
-        printSummary(std::to_string(item.first) + " число", item.second);
-    }
-}
-
-void ConsoleApp::printHourly() const
-{
-    int year = 0;
-    int month = 0;
-    if (!parseMonth(readLine("Месяц (YYYY-MM): "), year, month))
-    {
-        std::cout << "Неверный формат месяца.\n";
-        return;
-    }
-
-    const std::map<int, Summary> hours = Aggregator::byHour(repository.all(), year, month, lastStepMinutes);
-
-    std::cout << "\nСуточный профиль " << year << "-" << month << ":\n";
-    for (int hour = 0; hour < 24; ++hour)
-    {
-        auto it = hours.find(hour);
-        if (it != hours.end())
-        {
-            char label[8]{};
-            std::snprintf(label, sizeof(label), "%02d:00", hour);
-            printSummary(label, it->second);
-        }
-    }
-}
-
-void ConsoleApp::printDistricts() const
-{
-    int year = 0;
-    int month = 0;
-    if (!parseMonth(readLine("Месяц (YYYY-MM): "), year, month))
+    if (!parseMonth(readLine("Месяц (YYYY-MM): "), year, month)) //месяц в формате YYYY-MM
     {
         std::cout << "Неверный формат месяца.\n";
         return;
@@ -631,183 +448,83 @@ void ConsoleApp::printDistricts() const
 
     const std::map<int, Summary> districts = Aggregator::byDistrict(repository.all(), year, month, lastStepMinutes);
 
-    std::cout << "\nОтчёт по районам " << year << "-" << month << ":\n";
+    ConsoleUI::section("Отчёт по районам " + std::to_string(year) + "-" + (month < 10 ? "0" : "") + std::to_string(month));
+    printSummaryHeader();
     for (const auto& item : districts)
     {
         const District* district = city.findDistrict(item.first);
-        const std::string name = district != nullptr ? district->name() : "Район " + std::to_string(item.first);
+        const std::string name = district != nullptr ? district->name() : "Район " + std::to_string(item.first); //если район не найден — печатаем id
         printSummary(name, item.second);
     }
 }
 
-void ConsoleApp::compareMonths() const
+void ConsoleApp::compareMonths() const //сравнение двух месяцев
 {
     int year1 = 0;
     int month1 = 0;
     int year2 = 0;
     int month2 = 0;
 
-    if (!parseMonth(readLine("Первый месяц (YYYY-MM): "), year1, month1)
-        || !parseMonth(readLine("Второй месяц (YYYY-MM): "), year2, month2))
+    if (!parseMonth(readLine("Первый месяц (YYYY-MM): "), year1, month1) || !parseMonth(readLine("Второй месяц (YYYY-MM): "), year2, month2))
     {
         std::cout << "Неверный формат месяца.\n";
         return;
     }
 
-    const Summary first = Aggregator::summarize(
-        Aggregator::filterByMonth(repository.all(), year1, month1), lastStepMinutes);
-    const Summary second = Aggregator::summarize(
-        Aggregator::filterByMonth(repository.all(), year2, month2), lastStepMinutes);
+    const Summary first = Aggregator::summarize(Aggregator::filterByMonth(repository.all(), year1, month1), lastStepMinutes);
+    const Summary second = Aggregator::summarize(Aggregator::filterByMonth(repository.all(), year2, month2), lastStepMinutes);
 
-    std::cout << "\nСравнение месяцев:\n";
+    ConsoleUI::section("Сравнение месяцев");
+    printSummaryHeader();
     printSummary(std::to_string(year1) + "-" + (month1 < 10 ? "0" : "") + std::to_string(month1), first);
     printSummary(std::to_string(year2) + "-" + (month2 < 10 ? "0" : "") + std::to_string(month2), second);
 
+    //разница второй минус первый
     std::cout << "Разница среднего: " << std::fixed << std::setprecision(1)
               << (second.avg - first.avg) << " дБ\n";
     std::cout << "Разница превышений: " << (second.exceedCount - first.exceedCount) << "\n";
 }
 
-void ConsoleApp::printMobileReport() const
+std::string ConsoleApp::readLine(const std::string& prompt) const //ввод строки целиком
 {
-    const std::vector<MobilePointReport> rows =
-        collectMobilePoints(city, repository.all(), lastStepMinutes);
-
-    if (rows.empty())
-    {
-        std::cout << "Мобильных замеров нет. Проверьте, что у лаборатории задан маршрут "
-                     "и симуляция захватывает будни с 9 до 17.\n";
-        return;
-    }
-
-    std::cout << "\nМобильные лаборатории по точкам:\n";
-
-    for (const MobilePointReport& row : rows)
-    {
-        std::cout << "- " << row.pointName
-                  << " (" << row.districtName << ", " << row.zone << "), "
-                  << row.sensorName << ":\n"
-                  << "  замеров: " << row.summary.count
-                  << ", среднее: " << std::fixed << std::setprecision(1) << row.summary.avg
-                  << ", мин: " << row.summary.min
-                  << ", макс: " << row.summary.max
-                  << ", превышений: " << row.summary.exceedCount
-                  << "\n";
-    }
-}
-
-void ConsoleApp::exportReports() const
-{
-    const std::map<YearMonth, Summary> months = Aggregator::byMonth(repository.all(), lastStepMinutes);
-    std::vector<std::vector<std::string>> monthRows;
-
-    for (const auto& item : months)
-    {
-        monthRows.push_back({
-            item.first.toString(),
-            std::to_string(item.second.count),
-            std::to_string(item.second.avg),
-            std::to_string(item.second.min),
-            std::to_string(item.second.max),
-            std::to_string(item.second.exceedCount),
-            std::to_string(item.second.exceedHours)
-        });
-    }
-
-    writeCsv(outDir + "/monthly.csv",
-             { "month", "count", "avg", "min", "max", "exceed_count", "exceed_hours" },
-             monthRows);
-
-    const std::map<int, Summary> years = Aggregator::byYear(repository.all(), lastStepMinutes);
-    std::vector<std::vector<std::string>> yearRows;
-
-    for (const auto& item : years)
-    {
-        yearRows.push_back({
-            std::to_string(item.first),
-            std::to_string(item.second.count),
-            std::to_string(item.second.avg),
-            std::to_string(item.second.min),
-            std::to_string(item.second.max),
-            std::to_string(item.second.exceedCount),
-            std::to_string(item.second.exceedHours)
-        });
-    }
-
-    writeCsv(outDir + "/yearly.csv",
-             { "year", "count", "avg", "min", "max", "exceed_count", "exceed_hours" },
-             yearRows);
-
-    const std::vector<MobilePointReport> mobile =
-        collectMobilePoints(city, repository.all(), lastStepMinutes);
-    std::vector<std::vector<std::string>> mobileRows;
-
-    for (const MobilePointReport& row : mobile)
-    {
-        mobileRows.push_back({
-            std::to_string(row.sensorID),
-            row.sensorName,
-            row.pointName,
-            row.districtName,
-            row.zone,
-            std::to_string(row.summary.count),
-            std::to_string(row.summary.avg),
-            std::to_string(row.summary.min),
-            std::to_string(row.summary.max),
-            std::to_string(row.summary.exceedCount),
-            std::to_string(row.summary.exceedHours)
-        });
-    }
-
-    writeCsv(outDir + "/mobile_points.csv",
-             { "sensor_id", "sensor_name", "point", "district", "zone",
-               "count", "avg", "min", "max", "exceed_count", "exceed_hours" },
-             mobileRows);
-
-    std::cout << "Экспортировано: " << outDir << "/monthly.csv, "
-              << outDir << "/yearly.csv и " << outDir << "/mobile_points.csv\n";
-}
-
-std::string ConsoleApp::readLine(const std::string& prompt) const
-{
-    std::cout << prompt;
+    ConsoleUI::prompt(prompt);
     std::string value;
-    std::getline(std::cin, value);
+    std::getline(std::cin, value); //с пробелами
     return value;
 }
 
-int ConsoleApp::readInt(const std::string& prompt, int defaultValue) const
+int ConsoleApp::readInt(const std::string& prompt, int defaultValue) const //ввод числа
 {
     const std::string value = readLine(prompt);
-    if (value.empty())
+    if (value.empty()) //пустой ввод — значение по умолчанию
     {
         return defaultValue;
     }
     return std::atoi(value.c_str());
 }
 
-double ConsoleApp::readDouble(const std::string& prompt, double defaultValue) const
+double ConsoleApp::readDouble(const std::string& prompt, double defaultValue) const //ввод дробного числа
 {
     const std::string value = readLine(prompt);
-    if (value.empty())
+    if (value.empty()) //пустой ввод — значение по умолчанию
     {
         return defaultValue;
     }
     return std::atof(value.c_str());
 }
 
-bool ConsoleApp::parseDate(const std::string& value, int& year, int& month, int& day) const
+bool ConsoleApp::parseDate(const std::string& value, int& year, int& month, int& day) const //YYYY-MM-DD
 {
-    return std::sscanf(value.c_str(), "%d-%d-%d", &year, &month, &day) == 3;
+    return std::sscanf(value.c_str(), "%d-%d-%d", &year, &month, &day) == 3; //sscanf возвращает число прочитанных полей
 }
 
-bool ConsoleApp::parseMonth(const std::string& value, int& year, int& month) const
+bool ConsoleApp::parseMonth(const std::string& value, int& year, int& month) const //YYYY-MM
 {
     return std::sscanf(value.c_str(), "%d-%d", &year, &month) == 2;
 }
 
 
-int main()
+int main() 
 {
     ConsoleApp app("data", "out");
     return app.run();

@@ -42,7 +42,6 @@ bool MeteringRepository::saveToCsv(const std::string& path) const
             m.districtName,
             toString(m.zone),
             toString(m.period),
-            m.pointName,
             std::to_string(m.decibels),
             std::to_string(m.lmax),
             std::to_string(m.limit),
@@ -57,7 +56,7 @@ bool MeteringRepository::saveToCsv(const std::string& path) const
 
     writeCsv(path,
              { "timestamp", "sensor_id", "sensor_name", "district_id",
-               "district_name", "zone", "period", "point_name", "dba",
+               "district_name", "zone", "period", "dba",
                "lmax", "limit", "exceeded", "base_db", "traffic_db",
                "industry_db", "construction_db", "natural_db" },
              rows);
@@ -77,35 +76,39 @@ bool MeteringRepository::loadFromCsv(const std::string& path)
 
     for (const std::vector<std::string>& row : table.rows)
     {
-        Metering m;
-        m.meteringTime = static_cast<std::time_t>(
-            std::atoll(table.cell(row, "timestamp").c_str()));
-        m.sensorID = std::atoi(table.cell(row, "sensor_id").c_str());
-        m.sensorName = table.cell(row, "sensor_name");
-        m.districtID = std::atoi(table.cell(row, "district_id").c_str());
-        m.districtName = table.cell(row, "district_name");
-        m.zone = zoneFromString(table.cell(row, "zone"));
-        m.period = toLowerCopy(table.cell(row, "period")) == "night"
-                       ? timeOfDay::night
-                       : timeOfDay::day;
-        m.pointName = table.cell(row, "point_name");
-        m.decibels = std::atof(table.cell(row, "dba").c_str());
-        m.lmax = std::atof(table.cell(row, "lmax").c_str());
-        m.limit = std::atof(table.cell(row, "limit").c_str());
-        m.exceeded = table.cell(row, "exceeded") == "1";
-        m.baseDb = std::atof(table.cell(row, "base_db").c_str());
-        m.trafficDb = std::atof(table.cell(row, "traffic_db").c_str());
-        m.industryDb = std::atof(table.cell(row, "industry_db").c_str());
-        m.constructionDb = std::atof(table.cell(row, "construction_db").c_str());
-        m.naturalDb = std::atof(table.cell(row, "natural_db").c_str());
-        data.push_back(m);
+    Metering m;
+    m.meteringTime = static_cast<std::time_t>(
+        std::atoll(table.cell(row, "timestamp").c_str()));
+    m.sensorID = std::atoi(table.cell(row, "sensor_id").c_str());
+    m.sensorName = table.cell(row, "sensor_name");
+    m.districtID = std::atoi(table.cell(row, "district_id").c_str());
+    m.districtName = table.cell(row, "district_name");
+    m.zone = zoneFromString(table.cell(row, "zone"));
+    m.period = toLowerCopy(table.cell(row, "period")) == "night"
+                   ? timeOfDay::night
+                   : timeOfDay::day;
+    m.decibels = std::atof(table.cell(row, "dba").c_str());
+    m.lmax = std::atof(table.cell(row, "lmax").c_str());
+    m.limit = std::atof(table.cell(row, "limit").c_str());
+    m.exceeded = table.cell(row, "exceeded") == "1";
+    m.baseDb = std::atof(table.cell(row, "base_db").c_str());
+    m.trafficDb = std::atof(table.cell(row, "traffic_db").c_str());
+    m.industryDb = std::atof(table.cell(row, "industry_db").c_str());
+    m.constructionDb = std::atof(table.cell(row, "construction_db").c_str());
+    m.naturalDb = std::atof(table.cell(row, "natural_db").c_str());
+    data.push_back(m);
     }
 
+    
     return true;
 }
 
-Summary::Summary()
+void Summary::finish()
 {
+    if (count > 0)
+    {
+        avg /= count;
+    }
 }
 
 bool YearMonth::operator<(const YearMonth& other) const
@@ -160,16 +163,12 @@ Summary Aggregator::summarize(const std::vector<Metering>& data, int stepMinutes
         add(summary, m, stepMinutes);
     }
 
-    if (summary.count > 0)
-    {
-        summary.avg /= summary.count;
-    }
+    summary.finish();
 
     return summary;
 }
 
-std::map<YearMonth, Summary> Aggregator::byMonth(const std::vector<Metering>& data,
-                                                 int stepMinutes)
+std::map<YearMonth, Summary> Aggregator::byMonth(const std::vector<Metering>& data, int stepMinutes)
 {
     std::map<YearMonth, Summary> result;
 
@@ -182,17 +181,13 @@ std::map<YearMonth, Summary> Aggregator::byMonth(const std::vector<Metering>& da
 
     for (auto& item : result)
     {
-        if (item.second.count > 0)
-        {
-            item.second.avg /= item.second.count;
-        }
+        item.second.finish();
     }
 
     return result;
 }
 
-std::map<int, Summary> Aggregator::byYear(const std::vector<Metering>& data,
-                                          int stepMinutes)
+std::map<int, Summary> Aggregator::byYear(const std::vector<Metering>& data, int stepMinutes)
 {
     std::map<int, Summary> result;
 
@@ -204,18 +199,13 @@ std::map<int, Summary> Aggregator::byYear(const std::vector<Metering>& data,
 
     for (auto& item : result)
     {
-        if (item.second.count > 0)
-        {
-            item.second.avg /= item.second.count;
-        }
+        item.second.finish();
     }
 
     return result;
 }
 
-std::vector<Metering> Aggregator::filterByMonth(const std::vector<Metering>& data,
-                                                int year,
-                                                int month)
+std::vector<Metering> Aggregator::filterByMonth(const std::vector<Metering>& data, int year, int month)
 {
     std::vector<Metering> result;
 
@@ -231,60 +221,7 @@ std::vector<Metering> Aggregator::filterByMonth(const std::vector<Metering>& dat
     return result;
 }
 
-std::map<int, Summary> Aggregator::byDayOfMonth(const std::vector<Metering>& data,
-                                                int year,
-                                                int month,
-                                                int stepMinutes)
-{
-    std::map<int, Summary> result;
-    const std::vector<Metering> filtered = filterByMonth(data, year, month);
-
-    for (const Metering& m : filtered)
-    {
-        const DateTime date(m.meteringTime);
-        add(result[date.day()], m, stepMinutes);
-    }
-
-    for (auto& item : result)
-    {
-        if (item.second.count > 0)
-        {
-            item.second.avg /= item.second.count;
-        }
-    }
-
-    return result;
-}
-
-std::map<int, Summary> Aggregator::byHour(const std::vector<Metering>& data,
-                                          int year,
-                                          int month,
-                                          int stepMinutes)
-{
-    std::map<int, Summary> result;
-    const std::vector<Metering> filtered = filterByMonth(data, year, month);
-
-    for (const Metering& m : filtered)
-    {
-        const DateTime date(m.meteringTime);
-        add(result[date.hour()], m, stepMinutes);
-    }
-
-    for (auto& item : result)
-    {
-        if (item.second.count > 0)
-        {
-            item.second.avg /= item.second.count;
-        }
-    }
-
-    return result;
-}
-
-std::map<int, Summary> Aggregator::byDistrict(const std::vector<Metering>& data,
-                                              int year,
-                                              int month,
-                                              int stepMinutes)
+std::map<int, Summary> Aggregator::byDistrict(const std::vector<Metering>& data, int year, int month, int stepMinutes)
 {
     std::map<int, Summary> result;
     const std::vector<Metering> filtered = filterByMonth(data, year, month);
@@ -296,19 +233,13 @@ std::map<int, Summary> Aggregator::byDistrict(const std::vector<Metering>& data,
 
     for (auto& item : result)
     {
-        if (item.second.count > 0)
-        {
-            item.second.avg /= item.second.count;
-        }
+        item.second.finish();
     }
 
     return result;
 }
 
-MonitoringService::MonitoringService(City& city,
-                                     NoiseNorm& norms,
-                                     NoiseModel& model,
-                                     MeteringRepository& repository)
+MonitoringService::MonitoringService(City& city, NoiseNorm& norms, NoiseModel& model, MeteringRepository& repository)
     : city(city)
     , norms(norms)
     , model(model)
@@ -323,7 +254,7 @@ void MonitoringService::poll(const DateTime& time)
     for (Sensor* sensorPtr : sensors)
     {
         Metering metering;
-        if (!sensorPtr->takeMetering(time, city, model, metering))
+        if (!sensorPtr->takeMetering(time, model, metering))
         {
             continue;
         }
@@ -338,9 +269,7 @@ void MonitoringService::poll(const DateTime& time)
     }
 }
 
-void MonitoringService::simulate(const DateTime& from,
-                                 const DateTime& to,
-                                 int stepMinutes)
+void MonitoringService::simulate(const DateTime& from, const DateTime& to, int stepMinutes)
 {
     if (stepMinutes <= 0 || !(from < to))
     {

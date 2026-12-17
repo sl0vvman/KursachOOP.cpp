@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Тип городской зоны. Задаёт базовый уровень шума и норматив.
+// тип городской зоны
 enum class ZoneType
 {
     Sleeping,
@@ -19,14 +19,14 @@ enum class ZoneType
     Sanitary
 };
 
-// Как в старом коде: day/night.
+// день\ночь
 enum class timeOfDay
 {
     day,
     night
 };
 
-inline std::string toString(ZoneType zone)
+inline std::string toString(ZoneType zone) //перевод в строку для csv
 {
     switch (zone)
     {
@@ -46,14 +46,13 @@ inline std::string toString(timeOfDay period)
     return period == timeOfDay::day ? "Day" : "Night";
 }
 
-inline std::string toLowerCopy(std::string value)
+inline std::string toLowerCopy(std::string value) //перевод в единный регистор для аботы с cvs
 {
-    std::transform(value.begin(), value.end(), value.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
 }
 
-inline ZoneType zoneFromString(const std::string& value)
+inline ZoneType zoneFromString(const std::string& value) //перевод текста из cvs в зонтайп
 {
     const std::string v = toLowerCopy(value);
     if (v == "sleeping")    return ZoneType::Sleeping;
@@ -66,22 +65,19 @@ inline ZoneType zoneFromString(const std::string& value)
     return ZoneType::Residential;
 }
 
-// День по санитарным нормам: 7:00–23:00, ночь: 23:00–7:00.
+// день/ночь в зависимости от времени
 inline timeOfDay timeOfDayFromHour(int hour)
 {
     return (hour >= 7 && hour < 23) ? timeOfDay::day : timeOfDay::night;
 }
 
-// Обёртка над std::time_t, чтобы время замера передавалось явно,
-// а не бралось из std::time(nullptr).
+// обертка для std time для удобной работы со временем
 class DateTime
 {
 public:
-    DateTime();
     explicit DateTime(std::time_t value);
 
     static DateTime from(int year, int month, int day, int hour = 0, int minute = 0);
-    static DateTime now();
 
     std::time_t raw() const;
 
@@ -89,29 +85,22 @@ public:
     int month() const;
     int day() const;
     int hour() const;
-    int minute() const;
 
-    int dayOfWeek() const;   // 1 = понедельник, 7 = воскресенье
+    int dayOfWeek() const;   // 1 - понедельник, 7 - воскресенье
     bool isWeekend() const;
     timeOfDay period() const;
 
-    DateTime plusMinutes(int minutes) const;
-    DateTime plusDays(int days) const;
+    DateTime plusMinutes(int minutes) const; //течение вемени для симуляции
 
-    std::string toIso() const;    // YYYY-MM-DD HH:MM
-    std::string toDate() const;   // YYYY-MM-DD
-    std::string toMonth() const;  // YYYY-MM
+    std::string toIso() const; 
 
     bool operator<(const DateTime& other) const;
-    bool operator<=(const DateTime& other) const;
-    bool operator==(const DateTime& other) const;
 
 private:
     std::time_t value_;
 };
 
-// Один замер. Из таких записей складывается временной ряд за месяц.
-// Поля оставлены публичными, чтобы не плодить геттеры/сеттеры на 20 полей.
+// Один замер
 struct Metering
 {
     int sensorID = 0;
@@ -123,13 +112,12 @@ struct Metering
     std::string districtName;
     ZoneType zone = ZoneType::Residential;
     timeOfDay period = timeOfDay::day;
-    std::string pointName; // для мобильной лаборатории — точка маршрута
 
     double limit = 0.0;
     bool exceeded = false;
     double lmax = 0.0;
 
-    // Вклад источников — для отчётов и будущих графиков.
+    // доп шум от других источников 
     double baseDb = 0.0;
     double trafficDb = 0.0;
     double industryDb = 0.0;
@@ -137,40 +125,20 @@ struct Metering
     double naturalDb = 0.0;
 
     Metering();
-    Metering(int sensorID, double decibels, std::time_t meteringTime);
 
-    Metering withLimit(double newLimit) const;
     bool isNotNormalNoise(double limit) const;
-    void printTo(std::ostream& out) const;
     void printExceedance(std::ostream& out) const;
 };
 
-// Точка маршрута мобильной лаборатории.
-// Реальные GPS-координаты для курсовой не нужны: достаточно района,
-// локальной зоны и расстояния до дороги.
-struct RoutePoint
-{
-    int id = 0;
-    std::string name;
-    int districtId = 0;
-    ZoneType localZone = ZoneType::Residential;
-    double distanceToRoad = 50.0;
-};
-
-// Простой CSV: без внешних библиотек.
+// csv 
 struct CsvTable
 {
     std::vector<std::string> header;
     std::vector<std::vector<std::string>> rows;
 
-    int column(const std::string& name) const;
-    std::string cell(const std::vector<std::string>& row, const std::string& name) const;
+    int column(const std::string& name) const; //поиск номера колонки по имени в cvs 
+    std::string cell(const std::vector<std::string>& row, const std::string& name) const; //поиск значения по строке и колонке
 };
 
 CsvTable readCsv(const std::string& path);
-void writeCsv(const std::string& path,
-              const std::vector<std::string>& header,
-              const std::vector<std::vector<std::string>>& rows);
-
-std::string escapeCsv(const std::string& value);
-std::vector<std::string> parseCsvLine(const std::string& line);
+void writeCsv(const std::string& path, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows);

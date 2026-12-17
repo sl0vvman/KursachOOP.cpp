@@ -2,27 +2,40 @@
 
 #include <fstream>
 #include <ostream>
-#include <sstream>
 
-namespace
+namespace // вспомогательные функции для модуля в анонимном нэймспейсе чтобы не захломлять интерфейс модуля
 {
-std::tm localTm(std::time_t value)
+std::tm localTm(std::time_t value) //время в удобном для человека формате
 {
     std::tm result{};
     localtime_r(&value, &result);
     return result;
 }
-} // namespace
 
-DateTime::DateTime()
-    : value_(0)
+std::vector<std::string> splitCsvLine(const std::string& line) // разделить cvs сторку поэлементнно 
 {
-}
+    std::vector<std::string> fields;
+    std::string field;
 
-DateTime::DateTime(std::time_t value)
-    : value_(value)
-{
+    for (char c : line)
+    {
+        if (c == ',')
+        {
+            fields.push_back(field);
+            field.clear();
+        }
+        else
+        {
+            field += c;
+        }
+    }
+
+    fields.push_back(field);
+    return fields;
 }
+} 
+
+DateTime::DateTime(std::time_t value): value_(value) {}
 
 DateTime DateTime::from(int year, int month, int day, int hour, int minute)
 {
@@ -35,11 +48,6 @@ DateTime DateTime::from(int year, int month, int day, int hour, int minute)
     tm.tm_sec = 0;
     tm.tm_isdst = -1;
     return DateTime(std::mktime(&tm));
-}
-
-DateTime DateTime::now()
-{
-    return DateTime(std::time(nullptr));
 }
 
 std::time_t DateTime::raw() const
@@ -67,16 +75,18 @@ int DateTime::hour() const
     return localTm(value_).tm_hour;
 }
 
-int DateTime::minute() const
+int DateTime::dayOfWeek() const //перевод в iso обозначения дней недели 
 {
-    return localTm(value_).tm_min;
+    const int wday = localTm(value_).tm_wday; 
+
+    if (wday == 0) 
+    {
+        return 7; 
+    }
+
+    return wday;  
 }
 
-int DateTime::dayOfWeek() const
-{
-    const int wday = localTm(value_).tm_wday; // 0 = воскресенье
-    return wday == 0 ? 7 : wday;
-}
 
 bool DateTime::isWeekend() const
 {
@@ -93,11 +103,6 @@ DateTime DateTime::plusMinutes(int minutes) const
     return DateTime(value_ + static_cast<std::time_t>(minutes) * 60);
 }
 
-DateTime DateTime::plusDays(int days) const
-{
-    return plusMinutes(days * 24 * 60);
-}
-
 std::string DateTime::toIso() const
 {
     const std::tm tm = localTm(value_);
@@ -106,63 +111,18 @@ std::string DateTime::toIso() const
     return buffer;
 }
 
-std::string DateTime::toDate() const
-{
-    const std::tm tm = localTm(value_);
-    char buffer[16]{};
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &tm);
-    return buffer;
-}
-
-std::string DateTime::toMonth() const
-{
-    const std::tm tm = localTm(value_);
-    char buffer[16]{};
-    std::strftime(buffer, sizeof(buffer), "%Y-%m", &tm);
-    return buffer;
-}
-
 bool DateTime::operator<(const DateTime& other) const
 {
     return value_ < other.value_;
-}
-
-bool DateTime::operator<=(const DateTime& other) const
-{
-    return value_ <= other.value_;
-}
-
-bool DateTime::operator==(const DateTime& other) const
-{
-    return value_ == other.value_;
 }
 
 Metering::Metering()
 {
 }
 
-Metering::Metering(int sensorID, double decibels, std::time_t meteringTime)
-{
-    this->sensorID = sensorID;
-    this->decibels = decibels;
-    this->meteringTime = meteringTime;
-}
-
-Metering Metering::withLimit(double newLimit) const
-{
-    Metering copy = *this;
-    copy.limit = newLimit;
-    return copy;
-}
-
 bool Metering::isNotNormalNoise(double limit) const
 {
     return decibels > limit;
-}
-
-void Metering::printTo(std::ostream& out) const
-{
-    out << "Sensor " << sensorID << ": " << decibels << " dB\n";
 }
 
 void Metering::printExceedance(std::ostream& out) const
@@ -194,86 +154,10 @@ std::string CsvTable::cell(const std::vector<std::string>& row, const std::strin
     return row[index];
 }
 
-std::string escapeCsv(const std::string& value)
-{
-    if (value.find(',') == std::string::npos
-        && value.find('"') == std::string::npos
-        && value.find('\n') == std::string::npos)
-    {
-        return value;
-    }
-
-    std::string result = "\"";
-    for (char c : value)
-    {
-        if (c == '"')
-        {
-            result += "\"\"";
-        }
-        else
-        {
-            result += c;
-        }
-    }
-    result += "\"";
-    return result;
-}
-
-std::vector<std::string> parseCsvLine(const std::string& line)
-{
-    std::vector<std::string> fields;
-    std::string field;
-    bool inQuotes = false;
-
-    for (std::size_t i = 0; i < line.size(); ++i)
-    {
-        const char c = line[i];
-
-        if (inQuotes)
-        {
-            if (c == '"')
-            {
-                if (i + 1 < line.size() && line[i + 1] == '"')
-                {
-                    field += '"';
-                    ++i;
-                }
-                else
-                {
-                    inQuotes = false;
-                }
-            }
-            else
-            {
-                field += c;
-            }
-        }
-        else
-        {
-            if (c == '"')
-            {
-                inQuotes = true;
-            }
-            else if (c == ',')
-            {
-                fields.push_back(field);
-                field.clear();
-            }
-            else
-            {
-                field += c;
-            }
-        }
-    }
-
-    fields.push_back(field);
-    return fields;
-}
-
 CsvTable readCsv(const std::string& path)
 {
     CsvTable table;
-    std::ifstream input(path.c_str());
+    std::ifstream input(path);
     if (!input.is_open())
     {
         return table;
@@ -289,7 +173,7 @@ CsvTable readCsv(const std::string& path)
     {
         line.pop_back();
     }
-    table.header = parseCsvLine(line);
+    table.header = splitCsvLine(line);
 
     while (std::getline(input, line))
     {
@@ -301,17 +185,15 @@ CsvTable readCsv(const std::string& path)
         {
             continue;
         }
-        table.rows.push_back(parseCsvLine(line));
+        table.rows.push_back(splitCsvLine(line));
     }
 
     return table;
 }
 
-void writeCsv(const std::string& path,
-              const std::vector<std::string>& header,
-              const std::vector<std::vector<std::string>>& rows)
+void writeCsv(const std::string& path, const std::vector<std::string>& header, const std::vector<std::vector<std::string>>& rows)
 {
-    std::ofstream output(path.c_str());
+    std::ofstream output(path);
     if (!output.is_open())
     {
         return;
@@ -323,7 +205,7 @@ void writeCsv(const std::string& path,
         {
             output << ",";
         }
-        output << escapeCsv(header[i]);
+        output << header[i];
     }
     output << "\n";
 
@@ -335,7 +217,7 @@ void writeCsv(const std::string& path,
             {
                 output << ",";
             }
-            output << escapeCsv(row[i]);
+            output << row[i];
         }
         output << "\n";
     }

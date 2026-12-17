@@ -4,7 +4,7 @@
 
 #include <string>
 
-class NoiseObserver
+class NoiseObserver //вирт. родительский класс для вызова maxnoisedetected у разных наблюдателей из массива noiseObserver
 {
 public:
     virtual void MaxNoiseDetected(const Metering& met) = 0;
@@ -18,15 +18,15 @@ public:
     void MaxNoiseDetected(const Metering& met) override;
 
 private:
-    int printed;
+    int printed; //количество уже выведенных сообщений
 };
 
 class NoiseLogger : public NoiseObserver
 {
 public:
-    explicit NoiseLogger(const std::string& path = "noise.log");
+    explicit NoiseLogger(const std::string& path = "noise.log"); //защита от неявного преоброзования(конструктор с одним параметром)
     void MaxNoiseDetected(const Metering& met) override;
 
 private:
-    std::string path_;
+    std::string path_; //путь к файлу лога
 };

@@ -11,7 +11,7 @@ class City;
 class NoiseModel;
 class NoiseNorm;
 
-// Простое хранилище замеров: все данные лежат в памяти и сохраняются в CSV.
+// хранилище замеров(доступ к замерам и запись/чтение cvs)
 class MeteringRepository
 {
 public:
@@ -27,6 +27,7 @@ private:
     std::vector<Metering> data;
 };
 
+//контейнер для замеров группы(за месяц, конкретный район) 
 struct Summary
 {
     int count = 0;
@@ -36,60 +37,51 @@ struct Summary
     int exceedCount = 0;
     double exceedHours = 0.0;
 
-    Summary();
+    void finish();
 };
 
+//для групировки по дате
 struct YearMonth
 {
     int year = 0;
     int month = 0;
 
+    //сравнение для map 
     bool operator<(const YearMonth& other) const;
+    //в yyyy-mm формат для отчетов 
     std::string toString() const;
 };
 
-// Агрегация замеров по месяцам, годам, дням, часам и районам.
+// агрегация замеров по месяцам, годам и районам.
 class Aggregator
 {
 public:
+    //общая сводка по всем замерам
     static Summary summarize(const std::vector<Metering>& data, int stepMinutes = 10);
-    static std::map<YearMonth, Summary> byMonth(const std::vector<Metering>& data,
-                                                int stepMinutes = 10);
-    static std::map<int, Summary> byYear(const std::vector<Metering>& data,
-                                         int stepMinutes = 10);
-    static std::map<int, Summary> byDayOfMonth(const std::vector<Metering>& data,
-                                               int year,
-                                               int month,
-                                               int stepMinutes = 10);
-    static std::map<int, Summary> byHour(const std::vector<Metering>& data,
-                                         int year,
-                                         int month,
-                                         int stepMinutes = 10);
-    static std::map<int, Summary> byDistrict(const std::vector<Metering>& data,
-                                             int year,
-                                             int month,
-                                             int stepMinutes = 10);
-    static std::vector<Metering> filterByMonth(const std::vector<Metering>& data,
-                                               int year,
-                                               int month);
+    //с разбивкой по месяцам 
+    static std::map<YearMonth, Summary> byMonth(const std::vector<Metering>& data, int stepMinutes = 10);
+    //по годам 
+    static std::map<int, Summary> byYear(const std::vector<Metering>& data, int stepMinutes = 10);
+    //отчет за месяц по районам
+    static std::map<int, Summary> byDistrict(const std::vector<Metering>& data, int year, int month, int stepMinutes = 10);
+    //возвращает новый вектор с замерами за конкретный месяц 
+    static std::vector<Metering> filterByMonth(const std::vector<Metering>& data, int year, int month);
 
 private:
+    //добавляет один замер в summary
     static void add(Summary& summary, const Metering& m, int stepMinutes);
 };
 
-class City;
-
-// Оркестратор: идёт по времени, опрашивает сенсоры, сохраняет все замеры
-// и отдельно оповещает наблюдателей о превышениях.
+// главн управляющий класс, идёт по времени, опрашивает сенсоры, сохраняет все замеры
+// оповещает наблюдателей о превышениях
 class MonitoringService
 {
 public:
-    MonitoringService(City& city,
-                      NoiseNorm& norms,
-                      NoiseModel& model,
-                      MeteringRepository& repository);
+    MonitoringService(City& city, NoiseNorm& norms, NoiseModel& model, MeteringRepository& repository);
 
+    //один замер всех датчиков
     void poll(const DateTime& time);
+    //прогон симуляции за период
     void simulate(const DateTime& from, const DateTime& to, int stepMinutes);
 
 private:
